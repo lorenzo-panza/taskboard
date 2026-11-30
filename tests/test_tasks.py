@@ -50,3 +50,8 @@ def test_trim_title(client):
     r = client.post('/tasks', json={'title': '  Test  '})
     assert r.status_code == 201
     assert r.json()['title'] == 'Test'
+
+def test_unknown_field_update(client):
+    client.post("/tasks", json={"title": "Test"})
+    response = client.patch("/tasks/1", json={"id": 999})
+    assert response.status_code == 422
