@@ -74,7 +74,8 @@ Swagger UI: http://127.0.0.1:8000/docs
 pytest -v
 ```
 
-Automated tests will be implemented in Step 2.
+The test suite contains 20 automated tests covering
+CRUD operations and input validation.
 
 ## Environment variables
 
@@ -109,6 +110,23 @@ taskboard/
 ## Known limitations
 
 - Tasks are lost when the server restarts.
-- Input validation is currently limited.
 - Authentication and authorization are not implemented.
-- Input validation and automated tests will be added in PR #2.
+
+
+
+## Input validation
+
+The API validates user inputs using Pydantic and FastAPI.
+
+| Field | Validation rules |
+| --- | --- |
+| title | Required on creation, trimmed, 1–200 characters, never null |
+| description | Optional, maximum 2000 characters |
+| status | todo, in_progress or done. Default: todo. Never null |
+| task_id | Positive integer |
+| Unknown fields | Rejected |
+
+Invalid inputs return HTTP 422.
+Unknown tasks return HTTP 404.
+
+PATCH requests only update the provided fields.
