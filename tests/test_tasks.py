@@ -55,3 +55,28 @@ def test_unknown_field_update(client):
     client.post("/tasks", json={"title": "Test"})
     response = client.patch("/tasks/1", json={"id": 999})
     assert response.status_code == 422
+
+def test_filter_tasks_by_status(client):
+    client.post("/tasks", json={"title": "Task A", "status": "todo"})
+    client.post("/tasks", json={"title": "Task B", "status": "done"})
+
+    response = client.get("/tasks?status=done")
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+    assert response.json()[0]["title"] == "Task B"
+
+
+def test_invalid_status_filter(client):
+    response = client.get("/tasks?status=banana")
+    assert response.status_code == 422
+
+
+def test_list_without_filter(client):
+    client.post("/tasks", json={"title": "Task A"})
+    client.post("/tasks", json={"title": "Task B"})
+
+    response = client.get("/tasks")
+
+    assert response.status_code == 200
+    assert len(response.json()) == 2
