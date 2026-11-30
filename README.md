@@ -130,3 +130,15 @@ Invalid inputs return HTTP 422.
 Unknown tasks return HTTP 404.
 
 PATCH requests only update the provided fields.
+
+## Task filtering
+
+Tasks can be filtered by status using a query parameter.
+
+Examples:
+- GET /tasks?status=todo
+- GET /tasks?status=in_progress
+- GET /tasks?status=done
+
+Invalid status values return HTTP 422.
+Without a filter, all tasks are returned.

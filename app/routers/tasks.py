@@ -1,6 +1,6 @@
 from typing import Annotated
 from fastapi import APIRouter, HTTPException, Path
-from app.schemas import Task, TaskCreate, TaskUpdate
+from app.schemas import Task, TaskCreate, TaskUpdate, Status
 
 TaskId = Annotated[int, Path(ge=1)]
 
@@ -35,8 +35,14 @@ def create_task(payload: TaskCreate) -> Task:
 
 
 @router.get("", response_model=list[Task])
-def list_tasks() -> list[Task]:
-    return list(_tasks.values())
+def list_tasks(status: Status | None = None) -> list[Task]:
+    if status is None:
+        return list(_tasks.values())
+
+    return [
+        task for task in _tasks.values()
+        if task.status == status
+    ]
 
 
 @router.get("/{task_id}", response_model=Task)
