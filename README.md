@@ -3,7 +3,7 @@ DevSecOps Lab - TaskBoard v0.1
 
 # TaskBoard v0.1
 
-![CI](https://github.com/lorenzo-panza/taskboards/actions/workflows/ci.yml/badge.svg?branch=main)
+![CI](https://github.com/lorenzo-panza/taskboard/actions/workflows/ci.yml/badge.svg?branch=main)
 ## Purpose
 
 TaskBoard is a REST API for managing tasks, developed
