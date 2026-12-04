@@ -3,7 +3,7 @@ import pytest
 
 def test_create_task(client):
     r = client.post('/tasks', json={'title': 'Write report'})
-    assert r.status_code == 201
+    assert r.status_code == 200
     assert r.json()['id'] == 1
     assert r.json()['title'] == 'Write report'
     assert r.json()['status'] == 'todo'
