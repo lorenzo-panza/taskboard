@@ -1,6 +1,8 @@
 from typing import Annotated
+
 from fastapi import APIRouter, HTTPException, Path
-from app.schemas import Task, TaskCreate, TaskUpdate, Status
+
+from app.schemas import Status, Task, TaskCreate, TaskUpdate
 
 TaskId = Annotated[int, Path(ge=1)]
 
