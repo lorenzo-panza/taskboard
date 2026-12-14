@@ -143,9 +143,10 @@ Top 5: T1, T2, T3, T4, T5.
   comes before F2.
 - Five threats share Risk 6, which straddles the top-5 boundary. T8 is last
   because its I is 2. T4 and T5 come before T6 and T7 because they are
-  exploitable on the real repository today, whereas T6 needs an externally reachable deployment and T7 needs persistent
-  logs, neither of which is implemented in this repository. T4 (two existing items) comes before
-  T5 (four ruleset rules). T6 comes before T7 because F1 comes before F5.
+  exploitable on the real repository today, whereas T6 needs an externally
+  reachable deployment and T7 needs persistent logs, neither of which is
+  implemented in this repository. T4 (two existing items) comes before T5
+  (four ruleset rules). T6 comes before T7 because F1 comes before F5.
 - Among Risk 3: T9 and T10 (present) come before T11 and T12 (target). T9 has
   one existing item, T10 four. T11 comes before T12 because F3 comes before F9.
   T13 follows them because its I is 1.

@@ -40,7 +40,10 @@ repository settings have already been implemented or verified.
   the last test for both missing and empty server configuration. Reuse the
   existing storage reset fixture and a fake test key; no CI secret is needed.
   Manual review will confirm the dependency is attached to the whole router and
-  the variable is read on each request. Preserve a red CI run detecting a
+  the variable is read on each request. Also verify in step 4, using the test
+  client and fake data, that a POST and a DELETE rejected for a missing or wrong
+  key return 401 and leave storage unchanged; retain the result as evidence.
+  Preserve a red CI run detecting a
   temporary fail-open regression, its revert, and the final green run.
 - **Abuse story:** As an anonymous attacker, I send `GET /tasks` without a key
   to read all tasks. **Expected:** 401, the ApiKey challenge and no task data.
@@ -94,7 +97,11 @@ repository settings have already been implemented or verified.
   rate or storage limit return 429 without extra writes; lists remain bounded
   and previously acknowledged records survive an application restart.
 - **Residual risk:** Application limits cannot absorb every network flood;
-  hosting/network protections still require a deployment decision.
+  hosting/network protections still require a deployment decision. With SR-1's
+  single shared key, one holder can consume the rate limit or fill the global
+  task cap and deny service to other holders. Once SR-2 provides individual
+  identities, add per-owner quotas and fair per-client limits; a global cap
+  remains only a final capacity guard, not isolation between users.
 
 ## SR-4 Real secrets are kept out of Git
 
