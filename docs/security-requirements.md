@@ -5,14 +5,15 @@ These requirements cover the top five risks in the
 The chapter names below follow the ASVS 5.0 table supplied in the Session 3 lab.
 They are chapter mappings, not claims of full ASVS compliance.
 
-Baseline: `main` at `c780631ccb31d0a167f8e9b75e304eb429a704d8`. Only SR-1
-will be implemented in this lab. The remaining requirements are planned controls;
+Risk baseline: `main` at `c780631ccb31d0a167f8e9b75e304eb429a704d8`. SR-1 is
+implemented on `main` at `6cc118a4a3f2e784083e2b17834d459826f22874` after
+PR #11. The remaining requirements are planned controls;
 this document does not claim that their tests, accounts, infrastructure or
 repository settings have already been implemented or verified.
 
-| Requirement | Threat | Risk | Status at documentation review |
+| Requirement | Threat | Baseline risk | Status after step 4 |
 | --- | --- | --- | --- |
-| SR-1 | T1, also reduces T2 | 9 | To implement in step 4; security tests planned. |
+| SR-1 | T1, also reduces T2 | 9 | Implemented; five security test functions, six cases, green in CI. |
 | SR-2 | T2 | 9 | Not implemented; user identities and ownership are future work. |
 | SR-3 | T3 | 9 | Field lengths exist; aggregate resource limits and persistence are planned. |
 | SR-4 | T4 | 6 | Ignore patterns and placeholders exist; automated secret detection not verified. |
@@ -33,18 +34,26 @@ repository settings have already been implemented or verified.
   without a configured server key. No rejected request returns task data or
   changes storage. Never log the key.
 - **ASVS 5.0:** V6 Authentication; V13 Configuration for the fail-closed setting.
-- **Current control:** None; field validation does not authenticate callers.
-- **Verified by:** Not yet. Step 4 will add `tests/test_auth.py`: missing client
-  key (including the challenge header), correct key, wrong key, public health,
-  and missing server configuration despite a supplied client key. Parameterize
-  the last test for both missing and empty server configuration. Reuse the
-  existing storage reset fixture and a fake test key; no CI secret is needed.
-  Manual review will confirm the dependency is attached to the whole router and
-  the variable is read on each request. Also verify in step 4, using the test
-  client and fake data, that a POST and a DELETE rejected for a missing or wrong
-  key return 401 and leave storage unchanged; retain the result as evidence.
-  Preserve a red CI run detecting a
-  temporary fail-open regression, its revert, and the final green run.
+- **Current control:** `require_api_key` in `app/security.py`, attached to the
+  entire `/tasks` router by `Depends`. The environment is read inside the
+  dependency on each request; server configuration is checked first.
+- **Verified by:** [tests/test_auth.py](../tests/test_auth.py):
+  `test_missing_api_key_returns_401`, `test_valid_api_key_returns_200`,
+  `test_wrong_api_key_returns_401`, `test_health_is_public`, and
+  `test_server_without_api_key_fails_closed` parameterized for missing/empty
+  configuration. These are five functions and six executed cases. Fixtures
+  preserve storage reset and use a fake key without any CI secret. The complete
+  suite has 30 passing cases and 100% coverage on the corrected version, with
+  Ruff passing; see the [final PR CI run](https://github.com/lorenzo-panza/taskboard/actions/runs/49263406873)
+  and [merged-main CI run](https://github.com/lorenzo-panza/taskboard/actions/runs/49265244544).
+  A local test-client check on Windows also exercised POST/PATCH/DELETE with
+  absent and wrong keys: all six requests returned 401 with the ApiKey challenge
+  and left seeded storage unchanged. Missing/empty server configuration returned
+  503 while `/health` returned 200. This extra check was local, not an additional
+  committed test or a claim of broader CI coverage.
+  The preserved [red CI run](https://github.com/lorenzo-panza/taskboard/actions/runs/49263235522)
+  demonstrates the fail-closed test catching the temporary fail-open change;
+  the revert restores the correct code. See the [review evidence](threat-model.md#4-review).
 - **Abuse story:** As an anonymous attacker, I send `GET /tasks` without a key
   to read all tasks. **Expected:** 401, the ApiKey challenge and no task data.
   If the server has no key configured, even a request carrying a client key
