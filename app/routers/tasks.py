@@ -1,12 +1,17 @@
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Path
+from fastapi import APIRouter, Depends, HTTPException, Path
 
 from app.schemas import Status, Task, TaskCreate, TaskUpdate
+from app.security import require_api_key
 
 TaskId = Annotated[int, Path(ge=1)]
 
-router = APIRouter(prefix="/tasks", tags=["tasks"])
+router = APIRouter(
+    prefix="/tasks",
+    tags=["tasks"],
+    dependencies=[Depends(require_api_key)],
+)
 
 # In-memory storage: replaced by a database in a later session
 _tasks: dict[int, Task] = {}
