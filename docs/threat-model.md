@@ -3,14 +3,17 @@
 ## 1. Data flow diagram
 
 Scope: TaskBoard as it will be deployed, including its delivery chain. The
-baseline is `main` at `c780631ccb31d0a167f8e9b75e304eb429a704d8`.
+initial risk-scoring baseline is `main` at
+`c780631ccb31d0a167f8e9b75e304eb429a704d8`. The reviewed implementation after
+SR-1 is `main` at `6cc118a4a3f2e784083e2b17834d459826f22874` (PR #11).
 
 The current API stores tasks in the process-local `_tasks` dictionary in
 `app/routers/tasks.py`; tasks disappear on restart. The tasks database, Internet
 deployment with HTTPS, persistent runtime logs and CI deployment below are
 **targets**, not implemented capabilities. The existing CI runs Ruff and tests;
-it does not deploy the application. No authentication or authorization currently
-protects `/tasks`. `/health` and the generated API documentation (`/docs`,
+it does not deploy the application. A shared API key now protects `/tasks`
+through the router dependency in `app/security.py`; per-user authorization
+is not implemented. `/health` and the generated API documentation (`/docs`,
 `/redoc`, `/openapi.json`) are public.
 
 ```mermaid
@@ -29,7 +32,7 @@ flowchart LR
     repo[(GitHub repository)]
     ci([CI runner])
   end
-  client -->|F1 HTTPS JSON requests - target transport| api
+  client -->|F1 JSON requests with X-API-Key check - HTTPS target| api
   api -->|F2 HTTPS JSON responses - target transport| client
   api -->|F3 Task reads and writes - target DB| db
   db -->|F4 Task records and results - target DB| api
@@ -51,7 +54,7 @@ restricted CI permissions.
 
 | Flow | From → To | What moves | Crosses a boundary? |
 | --- | --- | --- | --- |
-| F1 | API client → TaskBoard API | CRUD requests: JSON title, description, status; path task ID; optional status filter. HTTPS is a deployment target; no API key check exists yet. | Yes: Internet → runtime. |
+| F1 | API client → TaskBoard API | CRUD requests: JSON fields, task ID and optional status filter. All registered task routes check `X-API-Key` against runtime `TASKBOARD_API_KEY`: absent/invalid client key → 401, absent/empty server key → 503, valid key → normal behaviour. Health and generated documentation remain public. HTTPS is still a deployment target. | Yes: Internet → runtime. |
 | F2 | TaskBoard API → API client | JSON task IDs, titles, descriptions, statuses, health response, generated API documentation (`/docs`, `/redoc`, `/openapi.json`) or errors; HTTPS is a target. | Yes: runtime → Internet. |
 | F3 | TaskBoard API → Tasks data store | Task queries and mutations. Target DB connection; currently dictionary access in the API process. | No zone crossing; a separate DB service would add a service boundary. |
 | F4 | Tasks data store → TaskBoard API | Task records, query results and write outcomes. Target DB responses; currently dictionary access. | No zone crossing; a separate DB service would add a service boundary. |
@@ -66,8 +69,9 @@ restricted CI permissions.
 Current controls evidenced in `.github/workflows/ci.yml`: read-only contents
 permission, checkout without persisted credentials, actions pinned by SHA,
 job timeouts, Ruff, Python 3.11/3.12/3.13 tests and a coverage threshold of 80%.
-They do not establish that runtime authentication, database controls, deployment
-credentials or audit logging are already present. No real secret belongs in
+Runtime authentication is separately evidenced by `app/security.py` and
+`tests/test_auth.py`. Database controls, deployment credentials and an audit
+trail are not implemented. No real secret belongs in
 the repository, CI reports or logs.
 
 ## 2. Threats
@@ -80,6 +84,11 @@ nuisance. **Risk** = L × I. Scores reflect the controls present on `main` at
 2026-12-14. A threat on a **target** component is scored as if that component
 were deployed with no control beyond those listed as existing.
 
+The scores, threat descriptions and baseline-control counts below preserve the
+initial assessment and its top-five selection; they are not recalculated
+residual scores after SR-1. Response cells explicitly labelled "Step 4 update"
+and section 4 record the implemented mitigation and remaining risks.
+
 Order: Risk descending; ties are broken, in this order, by (1) higher I,
 (2) higher L, (3) weakness present today before weakness that needs a target
 component, (4) fewer items listed as "Existing" in the Response cell (a ruleset
@@ -88,9 +97,9 @@ resulting order.
 
 | ID | Element | STRIDE | Threat | L | I | Risk | Response |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| T1 | TaskBoard API, F1 | S | Anyone on the Internet sends `POST`, `PATCH` or `DELETE /tasks` over F1. The API checks no credential, so it treats every caller as a legitimate user; the attacker creates, rewrites or deletes any user's tasks. Lost: integrity and availability of all tasks. | 3 | 3 | 9 | **Mitigate.** Existing: none (Pydantic validation only constrains the format). Future: [SR-1](security-requirements.md#sr-1-every-tasks-request-is-authenticated), API key required on F1 (step 4). Residual: fully open until SR-1 is merged; afterwards, theft or sharing of the key (T6, T7). |
-| T2 | TaskBoard API, F2 | I | An anonymous client calls `GET /tasks`, or walks sequential IDs with `GET /tasks/{id}`, and receives over F2 every title, description and status stored by every user. Lost: confidentiality of all tasks. | 3 | 3 | 9 | **Mitigate.** Existing: none. Future: [SR-2](security-requirements.md#sr-2-task-data-is-readable-only-by-its-owner) adds per-owner access; SR-1 first limits reads to key holders. Residual: after SR-1, any key holder still reads all tasks because `Task` has no owner field. |
-| T3 | TaskBoard API, Tasks data store (F1, F3) | D | An anonymous script loops on `POST /tasks` with 200-character titles and 2,000-character descriptions. Nothing limits the request rate or the task count, so `_tasks` grows in process memory until the API slows down or is killed, and `GET /tasks` responses grow without pagination. The restart then wipes every task because the store is in memory. Lost: the whole service and all task data. | 3 | 3 | 9 | **Mitigate.** Existing: per-field length limits (`max_length` 200 and 2000). Future: [SR-3](security-requirements.md#sr-3-task-resource-use-is-bounded), rate limiting, quotas, pagination and persistent storage. Residual: volumetric floods beyond the application's capacity still need protection at the hosting provider. |
+| T1 | TaskBoard API, F1 | S | Anyone on the Internet sends `POST`, `PATCH` or `DELETE /tasks` over F1. The API checks no credential, so it treats every caller as a legitimate user; the attacker creates, rewrites or deletes any user's tasks. Lost: integrity and availability of all tasks. | 3 | 3 | 9 | **Mitigate.** Existing: none (Pydantic validation only constrains the format). Future: [SR-1](security-requirements.md#sr-1-every-tasks-request-is-authenticated), API key required on F1 (step 4). Step 4 update: SR-1 merged in PR #11 and verified by tests/test_auth.py. Residual: theft or sharing of the key (T6, T7); no individual authorization. |
+| T2 | TaskBoard API, F2 | I | An anonymous client calls `GET /tasks`, or walks sequential IDs with `GET /tasks/{id}`, and receives over F2 every title, description and status stored by every user. Lost: confidentiality of all tasks. | 3 | 3 | 9 | **Mitigate.** Existing: none. Future: [SR-2](security-requirements.md#sr-2-task-data-is-readable-only-by-its-owner) adds per-owner access; SR-1 first limits reads to key holders. Step 4 update: SR-1 now blocks anonymous reads. Residual: any key holder still reads all tasks because `Task` has no owner field. |
+| T3 | TaskBoard API, Tasks data store (F1, F3) | D | An anonymous script loops on `POST /tasks` with 200-character titles and 2,000-character descriptions. Nothing limits the request rate or the task count, so `_tasks` grows in process memory until the API slows down or is killed, and `GET /tasks` responses grow without pagination. The restart then wipes every task because the store is in memory. Lost: the whole service and all task data. | 3 | 3 | 9 | **Mitigate.** Existing: per-field length limits (`max_length` 200 and 2000). Future: [SR-3](security-requirements.md#sr-3-task-resource-use-is-bounded), rate limiting, quotas, pagination and persistent storage. Step 4 update: SR-1 blocks anonymous writes, but any valid-key holder can still exhaust memory. Residual: shared-key abuse and volumetric floods require the planned controls. |
 | T4 | GitHub repository, F6 | I | A developer commits a real secret (target `DATABASE_URL` password, `SECRET_KEY`, future API or deployment token) hard-coded or in a file that `.gitignore` does not cover. The repository is public and can be forked: scrapers copy the secret within minutes and it stays in Git history. Lost: secrets, then all data. | 2 | 3 | 6 | **Mitigate.** Existing: `.gitignore` patterns for `.env`, `.env.*`, `*.pem`, `*.key`; `.env.example` holds only `change-me` placeholders. Future: [SR-4](security-requirements.md#sr-4-real-secrets-are-kept-out-of-git), secret scanning and push protection (current state not verified). Residual: a leaked secret must be revoked, not only deleted from history. |
 | T5 | Developer, F6 | S | An attacker phishes a collaborator or steals a GitHub token from their workstation, then pushes branches, opens PRs and approves the other collaborator's PRs under that identity. Malicious code or workflow changes can reach `main`, then the runtime through F9 (target). Lost: the whole service. | 2 | 3 | 6 | **Mitigate.** Existing: `main` ruleset rules: PR with 1 approval; strict required checks `lint`, `test (3.11)`, `test (3.12)`, `test (3.13)`; no force push; no deletion. The ruleset requires a second account to approve the PR; its behaviour after later pushes remains unverified (T10). Future: [SR-5](security-requirements.md#sr-5-developer-identities-and-repository-changes-are-protected), 2FA or passkeys and short-lived scoped tokens. Residual: combined with T10, one stolen account may add a commit after approval. |
 | T6 | API client ↔ TaskBoard API, F1/F2 | I | HTTPS is only a target. If the API is exposed over plain HTTP, an on-path attacker (shared Wi-Fi, compromised router) reads requests and responses: task contents and, after step 4, the SR-1 key sent with every F1 request, which then gives T1-level access. Lost: a secret, then all tasks. | 2 | 3 | 6 | **Mitigate.** Existing: none (Uvicorn serves plain HTTP). Future: TLS termination at deployment, HTTP to HTTPS redirect, HSTS. Residual: TLS misconfiguration; key exposure on the client side. |
@@ -170,3 +179,96 @@ author is unknown; Student A should confirm the behaviour before relying on it.
 
 No other threat is accepted. Residual risks of mitigated threats stay listed in
 their Response cell until the future controls named there are merged.
+
+## 4. Review
+
+Reviewed implementation: `main` at
+`6cc118a4a3f2e784083e2b17834d459826f22874`, after the documentation PR #10
+and authentication PR #11. This section records the checks and the partner's
+actual findings; it does not claim that planned controls are implemented.
+
+### 1. Does the diagram match the code on main?
+
+F1 now shows `X-API-Key` and the router-level key check. A missing/wrong client
+key returns 401; missing/empty server configuration returns 503; health remains
+public. The store is still in memory. HTTPS deployment, a database, persistent
+logs and CI deployment remain explicitly marked targets. F10/F11 show external
+dependency downloads actually used by the current CI; package versions and
+hashes are still not pinned. The diagram describes the target while naming the
+current implementation gaps, rather than asserting that deployment exists.
+
+### 2. Did we cover STRIDE and every element?
+
+Yes. The table contains 14 threats covering S, T, R, I, D and E. All eight
+elements are referenced: client (T6/T8), API (T1/T2/T3/T6/T12/T13), task store
+(T3/T11), logs (T7), developer (T5), repository (T4/T10), runner (T9/T12/T14)
+and PyPI (T9). Six threats concern the delivery chain. The diagram contains
+three trust zones and 11 numbered flows, each with a flow-table entry.
+
+### 3. Is every risk of 6 or more addressed?
+
+Yes, through an implemented mitigation or an explicit plan. The numbers remain
+the initial risk scores, so a score of 9 is not a claim that the original
+anonymous access is still possible after SR-1. No high risk is silently accepted.
+
+| Threat | Baseline risk | Treatment after step 4 |
+| --- | --- | --- |
+| T1 | 9 | SR-1 implemented and verified in CI. Shared-key theft and lack of per-user rights remain residual risks. |
+| T2 | 9 | Anonymous reads blocked by SR-1; owner-based access remains planned in SR-2. |
+| T3 | 9 | Anonymous writes blocked by SR-1; rate limits, quotas, pagination and persistent storage remain planned in SR-3. Valid-key holders can still exhaust resources. |
+| T4 | 6 | Existing ignore patterns/placeholders are partial controls; scanner and push protection remain planned in SR-4, with settings unverified. |
+| T5 | 6 | PR/check rules are partial controls; account protection, scoped tokens and approval freshness remain planned in SR-5. |
+| T6 | 6 | HTTPS termination and its verification are planned before Internet deployment. A shared key must not be sent over an untrusted plain-HTTP connection. |
+| T7 | 6 | Field allow-list/redaction and log access control are planned before persistent logging is introduced. No audit logging was added as a bonus. |
+| T8 | 6 | An audit trail is planned when individual identities and persistent logging are added. The shared key does not identify a person. |
+
+T13/T14 are the only accepted risks; their rationale and reassessment conditions
+remain in section 3. Acceptance is limited to the stated current configuration.
+
+### 4. Is a mitigation verified by a test running in CI?
+
+Yes: T1 → [SR-1](security-requirements.md#sr-1-every-tasks-request-is-authenticated)
+→ [tests/test_auth.py](../tests/test_auth.py) → required CI checks.
+The five test functions execute six cases because missing and empty server
+configuration are both checked. The complete suite passes 30 cases with 100%
+coverage on the restored version, above the 80% gate.
+
+| Evidence | Commit | CI run | Observed result |
+| --- | --- | --- | --- |
+| Correct implementation | `05dd4ba20d0856bf895a97fd55628e41a8de4536` | [49263060772](https://github.com/lorenzo-panza/taskboard/actions/runs/49263060772) | Green: lint and Python 3.11/3.12/3.13 tests. |
+| Temporary fail-open regression | `6e9a16dd3cd817e34e6701ed752ddb6725c61c05` | [49263235522](https://github.com/lorenzo-panza/taskboard/actions/runs/49263235522) | Completed red: the missing/empty cases of `test_server_without_api_key_fails_closed` get 200 instead of 503; 2 failed, 28 passed. |
+| Revert of the regression | `15b0ead8f8141cb3463fe12dd45516e9d67a2ac9` | [49263406873](https://github.com/lorenzo-panza/taskboard/actions/runs/49263406873) | Green again; correct implementation restored. |
+| Merge on main | `6cc118a4a3f2e784083e2b17834d459826f22874` | [49265244544](https://github.com/lorenzo-panza/taskboard/actions/runs/49265244544) | Green on the merged code. |
+
+The regression only replaced the missing/empty-configuration rejection with a
+return; no test was weakened. Its run finished before the revert was pushed.
+The merge commit preserves the original implementation, regression and revert
+in history. The final tree matches the original correct implementation.
+
+Human review evidence is visible in
+[Léo's documentation approval](https://github.com/lorenzo-panza/taskboard/pull/10#pullrequestreview-6328422613)
+and [Lorenzo's corrected-authentication approval](https://github.com/lorenzo-panza/taskboard/pull/11#pullrequestreview-6328725195).
+
+### 5. What would trigger a model update?
+
+1. Adding users/accounts and task ownership: revisit authentication, object-level
+   authorization, per-owner quotas and the identity recorded in the audit trail.
+2. Adding Internet deployment, the persistent database or a CI deployment job:
+   revisit TLS, runtime/database/log boundaries, secrets and deployment identity
+   on F9, plus the assumptions behind accepted risks T13/T14.
+
+### 6. Which threat did the partner find that was initially missed?
+
+Léo identified T10 while reading the actual `main` ruleset during STRIDE:
+`dismiss_stale_reviews_on_push` and `require_last_push_approval` are false.
+The initial DFD/security notes mentioned branch protection and peer review but
+did not examine approval freshness after a new push. Léo confirmed this finding
+in his step-4 completion email on 2026-12-14. We retained it as a potential
+tampering risk and linked the planned response to SR-5.
+
+Neither partner attempted a bypass. The effect of
+`require_extra_approval_for_unattributed_changes: true` remains unknown, and no
+commit was pushed after the authentication approval. This lab therefore does
+not demonstrate that T10 is exploitable. Léo also identified the shared-key
+quota side effect while reviewing SR-3; that is a limitation of a proposed
+control, now recorded as residual risk, rather than a newly proven exploit.
