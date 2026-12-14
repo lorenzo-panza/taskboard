@@ -52,9 +52,25 @@ pip install -r requirements.txt
 
 ## Run
 
+The server reads the expected API key from the `TASKBOARD_API_KEY`
+environment variable on every request. The application does not load `.env`
+files by itself, so the variable must be present in the environment of the
+server process. Choose your own local value; never reuse a real secret.
+
 ```bash
+export TASKBOARD_API_KEY='replace-with-a-local-key'
 uvicorn app.main:app --reload
 ```
+
+Alternatively, after creating a local `.env` from `.env.example` and setting
+your own value, pass it explicitly to Uvicorn:
+
+```bash
+uvicorn app.main:app --reload --env-file .env
+```
+
+If `TASKBOARD_API_KEY` is missing or empty, every `/tasks` request fails closed
+with `503 Server misconfigured`; `/health` stays available.
 
 Swagger UI: http://127.0.0.1:8000/docs
 
@@ -69,18 +85,32 @@ Swagger UI: http://127.0.0.1:8000/docs
 | DELETE | /tasks/{task_id} | Delete a task |
 | GET | /health | Check API health |
 
+Every `/tasks` request requires the `X-API-Key` header. A missing or wrong key
+returns `401 Invalid or missing API key` with `WWW-Authenticate: ApiKey`.
+`/health` is public.
+
+```bash
+curl -H "X-API-Key: $TASKBOARD_API_KEY" http://127.0.0.1:8000/tasks
+```
+
 ## Tests
 
 ```bash
 pytest -v
 ```
 
-The test suite contains 20 automated tests covering
-CRUD operations and input validation.
+The test suite contains 30 automated tests covering
+CRUD operations, input validation and API key authentication.
 
 ## Environment variables
 
-Copy `.env.example` to `.env`.
+| Variable | Purpose |
+| --- | --- |
+| `TASKBOARD_API_KEY` | API key expected in the `X-API-Key` header of `/tasks` requests. Required. |
+
+`.env.example` contains placeholders only. Copying it to `.env` does not set
+any variable: export the values in your shell or start Uvicorn with
+`--env-file .env` as shown above.
 
 Never commit the `.env` file or real secrets.
 
@@ -111,7 +141,8 @@ taskboard/
 ## Known limitations
 
 - Tasks are lost when the server restarts.
-- Authentication and authorization are not implemented.
+- A single shared API key authenticates clients; there are no user accounts
+  and no per-user authorization yet.
 
 
 
